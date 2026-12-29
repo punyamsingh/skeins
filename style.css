@@ -373,3 +373,35 @@ textarea {
     margin-top: 24px;
   }
 }
+#report {
+  background: #e4f2e9;
+  border-radius: 16px;
+  padding: 20px;
+  margin: 0 0 20px;
+}
+#report:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+#report .actions {
+  margin: 0;
+  flex-wrap: wrap;
+}
+#metrics {
+  font-weight: 650;
+}
+#progress:empty {
+  display: none;
+}
+.evidence {
+  margin-bottom: 14px;
+  color: #165843;
+}
+#importSite,
+#verify {
+  color: #165843;
+  text-decoration: underline;
+}

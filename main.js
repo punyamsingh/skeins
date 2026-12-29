@@ -26,80 +26,7 @@ const icons = {
   ArrowUpRight,
   Check,
 };
-const directories = [
-  [
-    "Product Hunt",
-    "producthunt.com",
-    "Product discovery",
-    "Launch a new product to early adopters, makers and tech enthusiasts.",
-    "1234",
-    "www.producthunt.com/posts/new",
-  ],
-  [
-    "SaaSHub",
-    "saashub.com",
-    "Software",
-    "Reach buyers comparing SaaS products and software alternatives.",
-    "123",
-    "www.saashub.com/submit",
-  ],
-  [
-    "BetaList",
-    "betalist.com",
-    "Startups",
-    "Find early users for a startup ahead of its public launch.",
-    "4",
-    "betalist.com/submit",
-  ],
-  [
-    "AlternativeTo",
-    "alternativeto.net",
-    "Software",
-    "Help people find your app when looking for alternatives to existing tools.",
-    "123",
-    "alternativeto.net",
-  ],
-  [
-    "G2",
-    "g2.com",
-    "Reviews",
-    "Build a business software profile where buyers research peer reviews.",
-    "1",
-    "www.g2.com/products/new",
-  ],
-  [
-    "Capterra",
-    "capterra.com",
-    "Reviews",
-    "List business software for teams comparing vendors and features.",
-    "1",
-    "www.capterra.com/vendors/",
-  ],
-  [
-    "Futurepedia",
-    "futurepedia.io",
-    "AI tools",
-    "Showcase an AI tool to professionals exploring new workflows.",
-    "2",
-    "www.futurepedia.io/submit-tool",
-  ],
-  [
-    "Uneed",
-    "uneed.best",
-    "Product discovery",
-    "Introduce a digital product to a community of makers and early users.",
-    "1234",
-    "www.uneed.best",
-  ],
-  [
-    "Launching Next",
-    "launchingnext.com",
-    "Startups",
-    "Share a new startup with readers following emerging companies.",
-    "4",
-    "www.launchingnext.com/submit/",
-  ],
-];
+import { directories } from "./catalog.js";
 const $ = (s) => document.querySelector(s);
 const cards = $("#cards"),
   profile = $("#profile"),
@@ -161,6 +88,7 @@ types.forEach((label, i) => fields.kind.add(new Option(label, i)));
 for (const item of new Set(["All categories", ...directories.map((d) => d[2])]))
   category.add(new Option(item, item));
 function edit(site) {
+  $("#importResult").textContent = "";
   fields.site.setCustomValidity("");
   const p = db.projects[site] || {};
   fields.site.value = site;
@@ -223,6 +151,7 @@ function render() {
     .querySelectorAll("nav button")
     .forEach((b) => b.classList.toggle("active", page === b.dataset.page));
   cards.replaceChildren();
+  renderReport();
   for (const d of directories) {
     const [name, domain, cat, desc, kinds] = d;
     const record = current.records[domain] || {};
@@ -252,6 +181,12 @@ function render() {
     };
     card.querySelector(".row:last-child button").onclick = () =>
       openDetails(d, record);
+    if (page === "Tracker") {
+      const note = document.createElement("small");
+      note.className = "evidence";
+      note.textContent = checkText(record);
+      card.querySelector(".row:last-child").before(note);
+    }
     cards.append(card);
   }
   $("main h2").innerHTML =
@@ -320,6 +255,7 @@ function openDetails([name, domain, cat, desc, kinds, path], record) {
     if (listing === undefined) return;
     current.records[domain] = {
       ...record,
+      check: listing === record.link ? record.check : null,
       status: status.value,
       link: listing,
     };
@@ -330,3 +266,144 @@ function openDetails([name, domain, cat, desc, kinds, path], record) {
 }
 url.value = db.active;
 render();
+
+async function requestInspection(data) {
+  const response = await fetch("/api/inspect", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(14000),
+  });
+  if (!response.ok) throw Error();
+  return response.json();
+}
+$("#importSite").onclick = async (e) => {
+  const button = e.currentTarget,
+    result = $("#importResult");
+  const site = validate(fields.site);
+  if (!site) return;
+  const original = fields.site.value,
+    before = [fields.product.value, fields.description.value];
+  button.disabled = true;
+  result.textContent = "Reading website…";
+  try {
+    const data = await requestInspection({ site });
+    if (
+      fields.site.value !== original ||
+      before[0] !== fields.product.value ||
+      before[1] !== fields.description.value
+    ) {
+      result.textContent = "Details changed. Import again to use website text.";
+      return;
+    }
+    if (data.product) fields.product.value = data.product;
+    if (data.description) fields.description.value = data.description;
+    result.textContent =
+      data.product || data.description
+        ? "Review imported details below."
+        : "No metadata found. Enter details below.";
+  } catch {
+    result.textContent =
+      "Could not read this public HTTPS site. Enter details below.";
+  } finally {
+    button.disabled = false;
+  }
+};
+function tracked() {
+  return directories
+    .map(([name, domain]) => ({
+      name,
+      domain,
+      record: current.records[domain],
+    }))
+    .filter((r) => r.record?.status);
+}
+function checkText({ check, link }) {
+  if (!link) return "Add a listing URL in View details";
+  if (!check) return "Not checked";
+  const date = new Date(check.time).toLocaleString();
+  if (check.error) return "Page unavailable · " + date;
+  return (
+    (check.found
+      ? "Direct link found" +
+        (check.rel.length ? " (" + check.rel.join(", ") + ")" : "")
+      : "No direct link in HTML") +
+    " · " +
+    date
+  );
+}
+function renderReport() {
+  $("#report").hidden = page !== "Tracker";
+  const rows = tracked();
+  $("#metrics").textContent =
+    rows.length +
+    " tracked  ·  " +
+    rows.filter((r) => r.record.link).length +
+    " listing URLs  ·  " +
+    rows.filter((r) => r.record.check?.found).length +
+    " direct links found";
+  $("#verify").disabled =
+    !!$("#progress").textContent || !rows.some((r) => r.record.link);
+  $("#export").disabled = !rows.length;
+}
+$("#verify").onclick = async () => {
+  const site = db.active,
+    project = current;
+  const queue = tracked().filter((r) => r.record.link);
+  const progress = $("#progress");
+  $("#verify").disabled = true;
+  try {
+    for (const [i, { domain, record }] of queue.entries()) {
+      if (current !== project || page !== "Tracker") break;
+      progress.textContent =
+        "Checking " + (i + 1) + " of " + queue.length + " · " + domain;
+      const listing = record.link;
+      let result;
+      try {
+        result = await requestInspection({ site, listing, domain });
+      } catch {
+        result = { error: true };
+      }
+      const live = project.records[domain];
+      if (live.link === listing) {
+        live.check = { ...result, time: Date.now() };
+        persist();
+      }
+    }
+  } finally {
+    progress.textContent = "";
+    renderReport();
+  }
+};
+$("#export").onclick = () => {
+  const rows = [
+    [
+      "Website",
+      "Directory",
+      "Status",
+      "Listing URL",
+      "Evidence",
+      "Checked UTC",
+    ],
+    ...tracked().map(({ name, record: r }) => [
+      db.active,
+      name,
+      r.status,
+      r.link || "",
+      checkText(r),
+      r.check ? new Date(r.check.time).toISOString() : "",
+    ]),
+  ];
+  const csv = rows
+    .map((row) =>
+      row.map((value) => '"' + value.replaceAll('"', '""') + '"').join(","),
+    )
+    .join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(
+    new Blob([csv], { type: "text/csv;charset=utf-8" }),
+  );
+  a.download = "skeins-" + new URL(db.active).hostname + ".csv";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};

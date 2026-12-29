@@ -76,6 +76,18 @@
           ></label>
         </div>
       </div>
+      <section hidden id="report">
+        <div id="metrics"></div>
+        <div class="actions">
+          <button id="verify">Check listing links</button
+          ><button class="primary" id="export">Export CSV</button>
+        </div>
+        <small
+          >Checks send your site and listing URLs to the server and look for
+          direct links in public HTML. Dynamic links and redirects may be
+          missed.</small
+        ><small id="progress" role="status"></small>
+      </section>
       <div id="cards"></div>
       <footer>
         Progress is saved in this browser. Directory approval and backlinks are
@@ -86,10 +98,13 @@
       <form>
         <h2>My website</h2>
         <p>
-          Choose the closest product type to filter directories. Your details
-          stay in this browser.
+          Choose the closest product type to filter directories. Import sends
+          the website URL to the server to read public metadata. Review the
+          suggested text before saving.
         </p>
         <label>Website URL<input name="site" required /></label
+        ><button type="button" id="importSite">Import from website</button
+        ><small role="status" id="importResult"></small
         ><label>Product name<input name="product" maxlength="90" /></label
         ><label>Product type<select name="kind"></select></label
         ><label

@@ -31,6 +31,10 @@ test("discovery, project isolation and manual listing validation", async () => {
     $("#find button").click();
   }
   open("example.com");
+  globalThis.fetch = async () =>
+    Response.json({ product: "Example", description: "Demo" });
+  await $("#importSite").onclick({ currentTarget: $("#importSite") });
+  assert.equal($("#profile textarea").value, "Demo");
   $("#profile select").value = "2";
   $("#profile .primary").click();
   assert.ok($("#cards").textContent.includes("Futurepedia"));
@@ -51,6 +55,14 @@ test("discovery, project isolation and manual listing validation", async () => {
     assert.equal($("#details").open, !link.includes("/posts/test"));
   }
   $("[data-page=Tracker]").click();
+  globalThis.fetch = async () =>
+    Response.json({ found: true, rel: ["nofollow"] });
+  await $("#verify").onclick();
+  assert.match($(".evidence").textContent, /Direct link found .*nofollow/);
+  $("#cards .row:last-child button").click();
+  $("#details input").value = "https://producthunt.com/posts/new-test";
+  $("#details .primary").click();
+  assert.equal($(".evidence").textContent, "Not checked");
   assert.equal($("#cards").childElementCount, 1);
   $("[data-page=Discover]").click();
   open("second.org");
